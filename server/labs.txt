@@ -1,0 +1,6 @@
+{"professor_id": "7777", "file_name": "Archivos.zip", "assigned_users": ["5555", "9999"]}
+{"professor_id": "8888", "file_name": "Archivos.zip", "assigned_users": ["9999"]}
+{"professor_id": "1098306756", "file_name": "Lunar Client.zip", "assigned_users": ["12345"]}
+{"professor_id": "1098306756", "file_name": "voltage_divider.zip", "assigned_users": ["11111"]}
+{"professor_id": "1098306756", "file_name": "PruebaExigente.zip", "assigned_users": ["11111"]}
+{"professor_id": "1098306756", "file_name": "PruebaExigente2.zip", "assigned_users": ["11111"]}

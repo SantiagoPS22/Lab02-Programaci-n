@@ -1,0 +1,15 @@
+* Circuito RLC de prueba exigente
+V1 vin 0 24
+R1 vin n1 2k
+C1 vin n1 10u
+R2 n1 0 6k
+C2 n1 0 100n
+L1 n1 n2 10m
+I1 0 n2 2m
+R3 n2 vout 3k
+R4 n2 vout 6k
+R5 vout 0 4k
+R6 vout 0 12k
+C3 vout 0 22u
+.op
+.end
