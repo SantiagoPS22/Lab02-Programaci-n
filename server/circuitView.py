@@ -16,6 +16,12 @@ from PyQt5.QtCore import Qt, QPointF, QRectF
 
 from PySpice.Spice.Parser import SpiceParser
 
+NODE_PALETTE = [
+    "#e84118", "#0097e6", "#44bd32", "#8c7ae6", "#e1b12c",
+    "#00a8a8", "#e056fd", "#f0932b", "#273c75", "#c23616",
+]
+GND_COLOR = "#636e72"
+
 
 # ---------------------------------------------------------------------------
 # 1. EXTRACCIÓN Y SIMULACIÓN CON PYSPICE
@@ -147,22 +153,24 @@ class FloatingNodeSpan(QFrame):
 
 class InteractiveNodeItem(QGraphicsPathItem):
     """Representa todos los cables y puntos de unión de un mismo nodo eléctrico."""
-    def __init__(self, node_name, voltage, on_hover_enter, on_hover_move, on_hover_leave):
+    def __init__(self, node_name, voltage, color, on_hover_enter, on_hover_move, on_hover_leave):
         super().__init__()
         self.node_name = node_name
         self.voltage = voltage
+        self.base_color = QColor(color)
         self.on_hover_enter = on_hover_enter
         self.on_hover_move = on_hover_move
         self.on_hover_leave = on_hover_leave
         self.is_selected = False
 
-        self.normal_pen = QPen(QColor("#2d3436"), 2.5, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)
-        self.hover_pen = QPen(QColor("#00cec9"), 4.5, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)
-        self.selected_pen = QPen(QColor("#e17055"), 4.5, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)
+        self.normal_pen = QPen(self.base_color, 3.5, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)
+        self.hover_pen = QPen(self.base_color.lighter(130), 7, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)
+        self.selected_pen = QPen(self.base_color.darker(115), 8, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)
 
         self.setPen(self.normal_pen)
+        self.setBrush(QBrush(self.base_color))   # rellena los puntos de unión
         self.setAcceptHoverEvents(True)
-        self.setZValue(2)
+        self.setZValue(5)                        # por encima de los símbolos
 
     def set_highlighted(self, highlighted):
         self.is_selected = highlighted
@@ -195,7 +203,7 @@ class SchematicView(QGraphicsView):
         self.setRenderHint(QPainter.Antialiasing)
         self.setMouseTracking(True)
         self.setDragMode(QGraphicsView.ScrollHandDrag)
-        self.setBackgroundBrush(QBrush(QColor("#ffffff")))
+        self.setBackgroundBrush(QBrush(QColor("#f5f6fa")))
         self.span = FloatingNodeSpan(self.viewport())
 
     def wheelEvent(self, event):
@@ -220,7 +228,7 @@ def is_ground(node):
 
 def draw_component_symbol(scene, comp, p1, p2):
     """Dibuja el símbolo eléctrico entre p1 y p2 (horizontal o vertical)."""
-    pen = QPen(QColor("#0984e3"), 2.4)
+    pen = QPen(QColor("#636e72"), 2.0)
     dx = p2.x() - p1.x()
     dy = p2.y() - p1.y()
     horizontal = abs(dx) >= abs(dy)
@@ -294,10 +302,12 @@ def draw_component_symbol(scene, comp, p1, p2):
                 plus = QGraphicsTextItem("+")
                 plus.setDefaultTextColor(QColor("#d63031"))
                 plus.setPos(cx - 7, cy - 22)
+                plus.setZValue(4)
                 scene.addItem(plus)
                 minus = QGraphicsTextItem("−")
                 minus.setDefaultTextColor(QColor("#0984e3"))
                 minus.setPos(cx - 7, cy - 2)
+                minus.setZValue(4)
                 scene.addItem(minus)
         else:
             path.addRect(QRectF(cx - 12, cy - body_half, 24, body_half * 2))
@@ -305,7 +315,7 @@ def draw_component_symbol(scene, comp, p1, p2):
         label_pos = QPointF(cx + 22, cy - 18)
 
     item = scene.addPath(path, pen)
-    item.setZValue(3)
+    item.setZValue(1)
 
     text = QGraphicsTextItem(f"{comp['name']}\n{comp['value']}".strip())
     text.setFont(QFont("Segoe UI", 9, QFont.Bold))
@@ -327,7 +337,8 @@ def draw_ground_symbol(scene, x, y):
     path.lineTo(x + 10, y + 18)
     path.moveTo(x - 4, y + 24)
     path.lineTo(x + 4, y + 24)
-    scene.addPath(path, pen)
+    item = scene.addPath(path, pen)
+    item.setZValue(1)
 
 
 def build_schematic_scene(components, voltages, view_ref):
@@ -349,20 +360,15 @@ def build_schematic_scene(components, voltages, view_ref):
         if c["type"] in ("V", "I"):
             sources.append(c)
 
-    ordered_nodes = []
+        ordered_nodes = []
     visited = set()
-    queue = deque()
 
-    for s in sources:
-        for n in s["nodes"][:2]:
-            if not is_ground(n) and n not in visited:
+    def bfs_from(seeds):
+        queue = deque()
+        for n in seeds:
+            if n not in visited:
                 visited.add(n)
                 queue.append(n)
-
-    for n in all_nodes:
-        if n not in visited:
-            visited.add(n)
-            queue.append(n)
         while queue:
             curr = queue.popleft()
             ordered_nodes.append(curr)
@@ -371,7 +377,18 @@ def build_schematic_scene(components, voltages, view_ref):
                     visited.add(nxt)
                     queue.append(nxt)
 
-    col_spacing = 220
+    # 1) Entrada del circuito: solo fuentes de VOLTAJE (V), no de corriente
+    v_seeds = [
+        n for s in sources if s["type"] == "V"
+        for n in s["nodes"][:2] if not is_ground(n)
+    ]
+    bfs_from(v_seeds)
+
+    # 2) Cualquier nodo no alcanzado (fuentes I aisladas, subcircuitos desconectados)
+    for n in all_nodes:
+        bfs_from([n])
+
+    col_spacing = 260
     bus_y = 220
     gnd_y = 390
     node_x = {n: 120 + idx * col_spacing for idx, n in enumerate(ordered_nodes)}
@@ -398,6 +415,8 @@ def build_schematic_scene(components, voltages, view_ref):
         if is_ground(n1) or is_ground(n2):
             active_node = n2 if is_ground(n1) else n1
             gnd_node = n1 if is_ground(n1) else n2
+            if is_ground(active_node):
+                continue  # componente con ambos terminales a tierra
             idx = grounded_count[active_node]
             grounded_count[active_node] += 1
 
@@ -433,19 +452,36 @@ def build_schematic_scene(components, voltages, view_ref):
     canonical_names["0"] = "0 (GND)"
     canonical_names["gnd"] = "GND"
 
+    color_map = {n.lower(): NODE_PALETTE[i % len(NODE_PALETTE)] for i, n in enumerate(ordered_nodes)}
+    color_map["0"] = GND_COLOR
+    color_map["gnd"] = GND_COLOR
+
     for n in ordered_nodes:
         x_min, x_max = node_bus_span[n]
         add_wire(n, QPointF(x_min, bus_y), QPointF(x_max, bus_y))
 
-        badge = QGraphicsTextItem(f"[{n}]")
+        v = voltages.get(n.lower())
+        v_txt = f"{v:.3f} V" if v is not None else "N/D"
+        badge = QGraphicsTextItem()
+        badge.setHtml(
+            f"<span style='background-color:{color_map[n.lower()]}; color:white; "
+            f"font-weight:bold;'>&nbsp;{n} &middot; {v_txt}&nbsp;</span>"
+        )
         badge.setFont(QFont("Segoe UI", 9, QFont.Bold))
-        badge.setDefaultTextColor(QColor("#0097e6"))
-        badge.setPos(node_x[n] - 15, bus_y + 8)
+        badge.setPos(node_x[n] - 30, bus_y + 10)
+        badge.setZValue(6)
         scene.addItem(badge)
 
-    for node_key, path in node_paths.items():
+    # Incluye también nodos que solo tienen puntos (p. ej. tierra)
+    all_keys = list(node_paths.keys())
+    for k in node_dots.keys():
+        if k not in node_paths:
+            all_keys.append(k)
+
+    for node_key in all_keys:
+        path = node_paths[node_key]
         for dot in node_dots[node_key]:
-            path.addEllipse(dot, 4.5, 4.5)
+            path.addEllipse(dot, 6, 6)
 
         display_name = canonical_names.get(node_key, node_key)
         voltage = voltages.get(node_key)
@@ -453,6 +489,7 @@ def build_schematic_scene(components, voltages, view_ref):
         node_item = InteractiveNodeItem(
             node_name=display_name,
             voltage=voltage,
+            color=color_map.get(node_key, "#2d3436"),
             on_hover_enter=view_ref.show_node_span,
             on_hover_move=view_ref.show_node_span,
             on_hover_leave=view_ref.hide_node_span
@@ -524,7 +561,13 @@ class CircuitViewerDialog(QDialog):
                 continue
             row_idx = self.table.rowCount()
             self.table.insertRow(row_idx)
-            self.table.setItem(row_idx, 0, QTableWidgetItem(node))
+
+            name_item = QTableWidgetItem(node)
+            node_item = self.node_items.get(node)
+            if node_item:
+                name_item.setBackground(QBrush(node_item.base_color))
+                name_item.setForeground(QBrush(QColor("white")))
+            self.table.setItem(row_idx, 0, name_item)
             self.table.setItem(row_idx, 1, QTableWidgetItem(f"{volt:.4f} V"))
 
         side_panel.addWidget(self.table, 2)

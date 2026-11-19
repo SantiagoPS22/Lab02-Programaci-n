@@ -224,16 +224,6 @@ class LoginView(QWidget):
         subtitle.setObjectName("Subtitle")
         subtitle.setAlignment(Qt.AlignCenter)
 
-        # Configuración de conexión al servidor HTTP
-        server_layout = QHBoxLayout()
-        self.host_input = QLineEdit("127.0.0.1")
-        self.host_input.setPlaceholderText("IP Servidor")
-        self.port_input = QLineEdit("8000")
-        self.port_input.setPlaceholderText("Puerto")
-        self.port_input.setFixedWidth(80)
-        server_layout.addWidget(QLabel("Servidor:"))
-        server_layout.addWidget(self.host_input)
-        server_layout.addWidget(self.port_input)
 
         self.id_input = QLineEdit()
         self.id_input.setPlaceholderText("ID de usuario")
@@ -253,7 +243,6 @@ class LoginView(QWidget):
         layout.addWidget(title)
         layout.addWidget(subtitle)
         layout.addSpacing(4)
-        layout.addLayout(server_layout)
         layout.addWidget(QLabel("ID:"))
         layout.addWidget(self.id_input)
         layout.addWidget(QLabel("Contraseña:"))
@@ -265,8 +254,8 @@ class LoginView(QWidget):
         main_layout.addWidget(card)
 
     def _update_server_config(self):
-        host = self.host_input.text().strip() or "127.0.0.1"
-        port_text = self.port_input.text().strip() or "80"
+        host = "127.0.0.1"
+        port_text = "80"
         if not port_text.isdigit():
             raise ValueError("El puerto debe ser un número entero.")
         self.client.set_server(host, int(port_text))
@@ -732,7 +721,7 @@ class VirtualLabApp(QMainWindow):
         self.setWindowTitle("VirtualLab - Cliente HTTP")
         self.resize(780, 540)
         self.current_user = None
-        self.client = VirtualLabClient(host="127.0.0.1", port=8000)
+        self.client = VirtualLabClient(host="127.0.0.1", port=80)
 
         self.stack = QStackedWidget()
         self.setCentralWidget(self.stack)
